@@ -170,3 +170,7 @@ docs/
 | POST | `/api/actions` | 書き込みの提案を登録する（書き込みはしない） |
 | POST | `/api/actions/{id}/confirm` | 提案を承認して実行する |
 | POST | `/api/actions/{id}/cancel` | 提案を取り消す |
+
+## ライセンス
+
+[MIT License](LICENSE)
