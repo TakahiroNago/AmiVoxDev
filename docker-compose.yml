@@ -1,0 +1,24 @@
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8080"
+      ALLOWED_ORIGINS: "http://localhost:${APP_PORT:-5273}"
+    # No host port is published: the API has no user authentication and holds
+    # your API keys, so it is reachable only through the frontend's /api proxy.
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Bound to localhost only. Change the port with APP_PORT in .env.
+    ports:
+      - "127.0.0.1:${APP_PORT:-5273}:80"
+    restart: unless-stopped
