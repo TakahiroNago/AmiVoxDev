@@ -204,3 +204,53 @@ func TestRateLimiter(t *testing.T) {
 		t.Error("request must pass after the window resets")
 	}
 }
+
+func TestTranscribeProfileWordsSwitch(t *testing.T) {
+	cfg := testConfig()
+	cfg.AmiVoiceProfileWords = "Tauri たうり"
+
+	cases := []struct {
+		name      string
+		query     string
+		wantPlain bool
+	}{
+		{"default uses word registration", "", false},
+		{"off uses the plain recognizer", "profile_words=off", true},
+		{"other values are ignored", "profile_words=Evil%20x", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			with := &fakeTranscriber{configured: true, result: amivoice.Result{Text: "Tauri"}}
+			plain := &fakeTranscriber{configured: true, result: amivoice.Result{Text: "他売り"}}
+			h, _ := newTestServerWith(t, cfg, Deps{Transcriber: with, PlainTranscriber: plain, GitHub: &fakeGitHub{}})
+
+			req := transcribeRequest(sampleAudio, "audio/webm")
+			req.URL.RawQuery = tc.query
+			rec := do(h, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+			}
+			var body transcribeResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if tc.wantPlain {
+				if plain.calls != 1 || with.calls != 0 || body.ProfileWords {
+					t.Errorf("plain=%d with=%d profile_words=%v", plain.calls, with.calls, body.ProfileWords)
+				}
+			} else if with.calls != 1 || plain.calls != 0 || !body.ProfileWords {
+				t.Errorf("plain=%d with=%d profile_words=%v", plain.calls, with.calls, body.ProfileWords)
+			}
+		})
+	}
+
+	t.Run("off without a plain recognizer falls back", func(t *testing.T) {
+		with := &fakeTranscriber{configured: true, result: amivoice.Result{Text: "Tauri"}}
+		h, _ := newTestServerWith(t, cfg, Deps{Transcriber: with, GitHub: &fakeGitHub{}})
+		req := transcribeRequest(sampleAudio, "audio/webm")
+		req.URL.RawQuery = "profile_words=off"
+		if rec := do(h, req); rec.Code != http.StatusOK || with.calls != 1 {
+			t.Errorf("status = %d, calls = %d", rec.Code, with.calls)
+		}
+	})
+}

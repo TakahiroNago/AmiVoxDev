@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AmiVoxDev 認識テスト</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b0f17; color: #e6e9ef; font-family: system-ui, "Segoe UI", "Yu Gothic UI", sans-serif; line-height: 1.6; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: #9aa4b5; margin: 0 0 20px; font-size: 14px; }
+  .card { background: #141a26; border: 1px solid #263043; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  .progress { color: #9aa4b5; font-size: 14px; }
+  .sentence { font-size: 26px; font-weight: 600; margin: 8px 0 4px; }
+  .reading { color: #9aa4b5; font-size: 15px; margin-bottom: 16px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid #36435c; background: #1b2434; color: inherit; padding: 8px 16px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #38bdf8; border-color: #38bdf8; color: #06202c; font-weight: 600; padding: 12px 28px; font-size: 16px; }
+  button.recording { background: #f97316; border-color: #f97316; color: #1c0b00; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .status { margin-top: 12px; min-height: 1.6em; font-size: 14px; color: #9aa4b5; }
+  .status.error { color: #fca5a5; }
+  .last { margin-top: 12px; font-size: 14px; }
+  .last b { color: #9aa4b5; font-weight: 500; display: inline-block; min-width: 5.5em; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #263043; vertical-align: top; }
+  th { color: #9aa4b5; font-weight: 500; }
+  textarea { width: 100%; box-sizing: border-box; height: 120px; background: #0b0f17; color: #c9d1e0; border: 1px solid #263043; border-radius: 8px; padding: 8px; font: 12px ui-monospace, Consolas, monospace; }
+  kbd { border: 1px solid #36435c; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>認識テスト（単語登録なし／あり）</h1>
+  <p class="lead">表示された文を読み上げます。録音 1 回ごとに、同じ音声を「登録なし」と「登録あり」の両方で認識して記録します。音声は保存せず、結果の文字だけをこのブラウザに残します。</p>
+
+  <div class="card">
+    <div class="progress" id="progress"></div>
+    <div class="sentence" id="sentence"></div>
+    <div class="reading" id="reading"></div>
+    <div class="row">
+      <button class="primary" id="rec">録音開始</button>
+      <button id="redo" disabled>1 つ前をやり直す</button>
+      <span class="progress"><kbd>Space</kbd> でも開始／停止できます</span>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="last" id="last"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+      <strong>結果（タブ区切り）</strong>
+      <span class="row">
+        <button id="copy">結果をコピー</button>
+        <button id="reset">最初からやり直す</button>
+      </span>
+    </div>
+    <textarea id="tsv" readonly></textarea>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead><tr><th>#</th><th>回</th><th>文</th><th>登録なし</th><th>登録あり</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+<script>
+(() => {
+  'use strict'
+  // 1〜7 は登録した単語を含む文、8〜10 は含まない文。
+  const SENTENCES = [
+    { text: 'Tauri で、help wanted の Issue を探して', reading: 'タウリで、ヘルプウォンテッドのイシューを探して' },
+    { text: 'Rust で、good first issue を探して', reading: 'ラストで、グッドファーストイシューを探して' },
+    { text: 'GitHub で、React の Pull Request を見せて', reading: 'ギットハブで、リアクトのプルリクエストを見せて' },
+    { text: 'TypeScript の、Issue を要約して', reading: 'タイプスクリプトの、イシューを要約して' },
+    { text: 'この Issue の実装方針を考えて', reading: 'このイシューの実装方針を考えて' },
+    { text: 'React のリポジトリで、最近更新された Issue を見せて', reading: 'リアクトのリポジトリで、最近更新されたイシューを見せて' },
+    { text: 'この Pull Request に、コメントする文章を作って', reading: 'このプルリクエストに、コメントする文章を作って' },
+    { text: '2番目の結果を、初心者向けに説明して', reading: 'にばんめのけっかを、しょしんしゃむけにせつめいして' },
+    { text: 'このバグの原因と、テスト方針を教えて', reading: 'このバグのげんいんと、テストほうしんをおしえて' },
+    { text: 'さっきの検索結果を、更新が新しい順に並べて', reading: 'さっきのけんさくけっかを、こうしんがあたらしいじゅんにならべて' },
+  ]
+  const ROUNDS = 3
+  const TOTAL = SENTENCES.length * ROUNDS
+  const KEY = 'amivoxdev.voiceTest.v1'
+  const MAX_MS = 30000
+
+  const $ = (id) => document.getElementById(id)
+  let results = []
+  try { results = JSON.parse(localStorage.getItem(KEY) || '[]') } catch { results = [] }
+  if (!Array.isArray(results)) results = []
+
+  let recorder = null, chunks = [], stream = null, busy = false, timer = null
+
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(results)) } catch {} }
+  const setStatus = (msg, isError) => { $('status').textContent = msg; $('status').className = 'status' + (isError ? ' error' : '') }
+
+  function tsv() {
+    const head = ['no', 'round', 'sentence', 'off_text', 'on_text', 'off_conf', 'on_conf', 'off_ms', 'on_ms', 'audio_bytes']
+    const clean = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ')
+    return [head, ...results.map((r) => [r.no, r.round, r.sentence, r.off.text, r.on.text, r.off.confidence, r.on.confidence, r.off.ms, r.on.ms, r.bytes].map(clean))]
+      .map((row) => row.join('\t')).join('\n')
+  }
+
+  function render() {
+    const i = results.length
+    const done = i >= TOTAL
+    $('progress').textContent = done ? `完了（${TOTAL} / ${TOTAL}）` : `${i + 1} / ${TOTAL}　（${Math.floor(i / SENTENCES.length) + 1} 巡目・文 ${(i % SENTENCES.length) + 1}）`
+    const s = SENTENCES[i % SENTENCES.length]
+    $('sentence').textContent = done ? 'おつかれさまでした。「結果をコピー」を押して、チャットに貼り付けてください。' : s.text
+    $('reading').textContent = done ? '' : s.reading
+    $('rec').disabled = done || busy
+    $('redo').disabled = busy || results.length === 0 || !!recorder
+    $('tsv').value = tsv()
+    const body = $('rows')
+    body.textContent = ''
+    for (const r of [...results].reverse()) {
+      const tr = document.createElement('tr')
+      for (const v of [r.no, r.round, r.sentence, r.off.text, r.on.text]) {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td)
+      }
+      body.appendChild(tr)
+    }
+  }
+
+  async function recognize(blob, off) {
+    const type = (blob.type || 'audio/webm').split(';')[0].trim()
+    const started = performance.now()
+    const res = await fetch('/api/transcribe' + (off ? '?profile_words=off' : ''), { method: 'POST', headers: { 'Content-Type': type }, body: blob })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      // 「聞き取れませんでした」は結果として記録する。それ以外は失敗として扱う。
+      if (data?.error?.code === 'no_speech') return { text: '（聞き取れず）', confidence: '', ms: Math.round(performance.now() - started) }
+      throw new Error(data?.error?.message || `エラー（HTTP ${res.status}）`)
+    }
+    if (data.profile_words === off) throw new Error('サーバーが単語登録の切り替えに対応していません。コンテナを再ビルドしてください。')
+    return { text: data.text, confidence: data.confidence, ms: data.elapsed_ms, bytes: data.audio_bytes }
+  }
+
+  async function finish(blob) {
+    busy = true; render()
+    try {
+      setStatus('認識中（登録なし）…')
+      const off = await recognize(blob, true)
+      setStatus('認識中（登録あり）…')
+      const on = await recognize(blob, false)
+      const i = results.length
+      const s = SENTENCES[i % SENTENCES.length]
+      results.push({ no: (i % SENTENCES.length) + 1, round: Math.floor(i / SENTENCES.length) + 1, sentence: s.text, off, on, bytes: on.bytes ?? blob.size })
+      save()
+      setStatus('記録しました。次の文を読んでください。')
+      $('last').innerHTML = ''
+      for (const [label, v] of [['登録なし', off.text], ['登録あり', on.text]]) {
+        const div = document.createElement('div'); const b = document.createElement('b'); b.textContent = label
+        div.appendChild(b); div.appendChild(document.createTextNode(v)); $('last').appendChild(div)
+      }
+    } catch (e) {
+      setStatus(`${e.message}　この文は記録していません。もう一度録音してください。`, true)
+    } finally {
+      busy = false; render()
+    }
+  }
+
+  async function start() {
+    if (busy || recorder || results.length >= TOTAL) return
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch {
+      setStatus('マイクを使えません。ブラウザのマイクの許可を確認してください。', true); return
+    }
+    chunks = []
+    recorder = new MediaRecorder(stream)
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data) }
+    recorder.onstop = () => {
+      clearTimeout(timer)
+      stream.getTracks().forEach((t) => t.stop())
+      const blob = new Blob(chunks, { type: recorder.mimeType })
+      recorder = null; chunks = []
+      $('rec').textContent = '録音開始'; $('rec').classList.remove('recording')
+      if (blob.size === 0) { setStatus('録音できませんでした。もう一度お試しください。', true); render(); return }
+      finish(blob)
+    }
+    recorder.start()
+    timer = setTimeout(stop, MAX_MS)
+    $('rec').textContent = '録音停止'; $('rec').classList.add('recording')
+    setStatus('録音中… 読み終えたら停止してください。')
+    render()
+  }
+  function stop() { if (recorder && recorder.state !== 'inactive') recorder.stop() }
+
+  $('rec').addEventListener('click', () => (recorder ? stop() : start()))
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat) return
+    if (['TEXTAREA', 'BUTTON', 'INPUT'].includes(document.activeElement?.tagName)) { if (document.activeElement.id !== 'rec') return }
+    e.preventDefault()
+    recorder ? stop() : start()
+  })
+  $('redo').addEventListener('click', () => { results.pop(); save(); $('last').textContent = ''; setStatus('1 つ前の結果を消しました。'); render() })
+  $('reset').addEventListener('click', () => {
+    if (results.length === 0) return
+    if ($('reset').dataset.armed !== '1') { $('reset').dataset.armed = '1'; $('reset').textContent = 'もう一度押すと全消去'; setTimeout(() => { $('reset').dataset.armed = ''; $('reset').textContent = '最初からやり直す' }, 4000); return }
+    results = []; save(); $('reset').dataset.armed = ''; $('reset').textContent = '最初からやり直す'; $('last').textContent = ''; setStatus('結果を消しました。'); render()
+  })
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(tsv()); setStatus('結果をコピーしました。') }
+    catch { $('tsv').focus(); $('tsv').select(); setStatus('コピーできませんでした。下の欄を選択してコピーしてください。', true) }
+  })
+  render()
+})()
+</script>
+</body>
+</html>

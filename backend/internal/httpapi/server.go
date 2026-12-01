@@ -24,30 +24,36 @@ const Version = "0.1.0"
 // Deps are the external services the API depends on.
 type Deps struct {
 	Transcriber Transcriber
-	GitHub      GitHub
-	LLM         LLMStatus
-	Agent       ChatAgent
-	Sessions    *agent.SessionStore
-	Actions     *actions.Store
+	// PlainTranscriber recognizes without word registration. It serves
+	// requests that ask for profile_words=off, which the recognition test
+	// page uses to compare both settings on the same recording. Optional.
+	PlainTranscriber Transcriber
+	GitHub           GitHub
+	LLM              LLMStatus
+	Agent            ChatAgent
+	Sessions         *agent.SessionStore
+	Actions          *actions.Store
 }
 
 // Server wires configuration and dependencies into HTTP handlers.
 type Server struct {
-	cfg         config.Config
-	log         *slog.Logger
-	transcriber Transcriber
-	github      GitHub
-	llm         LLMStatus
-	agent       ChatAgent
-	sessions    *agent.SessionStore
-	actions     *actions.Store
+	cfg              config.Config
+	log              *slog.Logger
+	transcriber      Transcriber
+	plainTranscriber Transcriber
+	github           GitHub
+	llm              LLMStatus
+	agent            ChatAgent
+	sessions         *agent.SessionStore
+	actions          *actions.Store
 }
 
 // New builds the HTTP handler for the whole API.
 func New(cfg config.Config, log *slog.Logger, deps Deps) http.Handler {
 	s := &Server{
 		cfg: cfg, log: log,
-		transcriber: deps.Transcriber, github: deps.GitHub, llm: deps.LLM,
+		transcriber: deps.Transcriber, plainTranscriber: deps.PlainTranscriber,
+		github: deps.GitHub, llm: deps.LLM,
 		agent: deps.Agent, sessions: deps.Sessions, actions: deps.Actions,
 	}
 

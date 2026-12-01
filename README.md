@@ -133,6 +133,10 @@ cd backend  && go vet ./... && go test ./...
 cd frontend && npm run typecheck && npm test
 ```
 
+### 単語登録の効果を確かめる
+
+<http://localhost:5273/voice-test.html> に、認識テスト用のページがあります。表示された 10 文を 3 巡読み上げると、同じ録音を単語登録なし・ありの両方で認識し、結果をタブ区切りでコピーできます。音声は保存しません。1 回の録音で AmiVoice を 2 回呼ぶので、利用時間は 2 倍かかります。
+
 ### 構成
 
 ```
@@ -161,7 +165,7 @@ docs/
 |---|---|---|
 | GET | `/api/health` | ヘルスチェック |
 | GET | `/api/status` | 各サービスの設定と接続状態 |
-| POST | `/api/transcribe` | 音声（リクエストボディ）を文字起こしする |
+| POST | `/api/transcribe` | 音声（リクエストボディ）を文字起こしする。`?profile_words=off` を付けると、その 1 回だけ単語登録なしで認識する |
 | POST | `/api/chat` | エージェントを実行する（SSE） |
 | GET | `/api/github/issues/search` | Issue 検索 |
 | GET | `/api/github/repos/search` | リポジトリ検索 |

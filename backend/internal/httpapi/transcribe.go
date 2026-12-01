@@ -39,6 +39,8 @@ type transcribeResponse struct {
 	ElapsedMs int64 `json:"elapsed_ms"`
 	// AudioBytes is the size of the audio that was recognized.
 	AudioBytes int `json:"audio_bytes"`
+	// ProfileWords reports whether word registration was applied.
+	ProfileWords bool `json:"profile_words"`
 }
 
 // handleTranscribe accepts raw audio in the request body and returns the
@@ -76,8 +78,15 @@ func (s *Server) handleTranscribe(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), transcribeTimeout)
 	defer cancel()
 
+	// A request can only turn word registration off, never supply its own
+	// words: what is sent to AmiVoice stays under the server's configuration.
+	transcriber, withWords := s.transcriber, s.cfg.AmiVoiceProfileWords != ""
+	if r.URL.Query().Get("profile_words") == "off" && s.plainTranscriber != nil {
+		transcriber, withWords = s.plainTranscriber, false
+	}
+
 	start := time.Now()
-	res, err := s.transcriber.Recognize(ctx, audio, mediaType)
+	res, err := transcriber.Recognize(ctx, audio, mediaType)
 	elapsed := time.Since(start)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
@@ -95,12 +104,13 @@ func (s *Server) handleTranscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.log.Info("transcribe ok", "audio_bytes", len(audio), "elapsed_ms", elapsed.Milliseconds())
+	s.log.Info("transcribe ok", "audio_bytes", len(audio), "elapsed_ms", elapsed.Milliseconds(), "profile_words", withWords)
 	writeJSON(w, http.StatusOK, transcribeResponse{
-		Text:       res.Text,
-		Confidence: res.Confidence,
-		ElapsedMs:  elapsed.Milliseconds(),
-		AudioBytes: len(audio),
+		Text:         res.Text,
+		Confidence:   res.Confidence,
+		ElapsedMs:    elapsed.Milliseconds(),
+		AudioBytes:   len(audio),
+		ProfileWords: withWords,
 	})
 }
 

@@ -32,14 +32,15 @@ func main() {
 	gh := github.NewClient(cfg.GitHubAPIURL, cfg.GitHubToken, nil)
 	llm := openai.NewClient(cfg.OpenAIBaseURL, cfg.OpenAIModel, cfg.OpenAIAPIKey, nil)
 	pending := actions.NewStore()
+	recognizer := amivoice.NewClient(cfg.AmiVoiceEndpoint, cfg.AmiVoiceEngine, cfg.AmiVoiceAPIKey, nil)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.New(cfg, log, httpapi.Deps{
-			Transcriber: amivoice.NewClient(cfg.AmiVoiceEndpoint, cfg.AmiVoiceEngine, cfg.AmiVoiceAPIKey, nil).
-				WithProfileWords(cfg.AmiVoiceProfileWords),
-			GitHub: gh,
-			LLM:    llm,
+			Transcriber:      recognizer.WithProfileWords(cfg.AmiVoiceProfileWords),
+			PlainTranscriber: recognizer,
+			GitHub:           gh,
+			LLM:              llm,
 			// The agent gets GitHub through a read-only interface and can only
 			// propose writes; the confirm endpoint is what executes them.
 			Agent:    agent.New(llm, gh, pending, log),
