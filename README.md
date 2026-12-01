@@ -2,6 +2,8 @@
 
 声で動かす GitHub AI アシスタント。日本語で話しかけると、GitHub の Issue やリポジトリを検索・要約・分析し、Issue の作成やコメント投稿まで行えます。
 
+![声で「Tauri で help wanted の Issue を探して」と入力し、検索結果がカードで並んだ画面](docs/images/search-results.png)
+
 - 音声認識: [AmiVoice API](https://acp.amivoice.com/main/)（同期 HTTP、ログ保存なし）
 - 意図理解とツール呼び出し: OpenAI Responses API
 - GitHub 操作: GitHub REST API
