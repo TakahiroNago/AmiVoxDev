@@ -6,6 +6,8 @@
 - 意図理解とツール呼び出し: OpenAI Responses API
 - GitHub 操作: GitHub REST API
 
+設計の考え方と、単語登録の効果を測った結果は、Zenn の記事にまとめています: [声で Issue を探して起票する。AmiVoice API と AI エージェントで作る GitHub アシスタント](https://zenn.dev/takahiro_nago/articles/article-amivoxdev-voice-github-assistant)
+
 ```
 「Tauri で help wanted の Issue を探して」
 「2番目の Issue を初心者向けに説明して」
